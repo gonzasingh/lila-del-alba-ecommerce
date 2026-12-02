@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { calcularPrecios } from '../utils/precios'
 
 // Contexto del carrito: el estado vive en el CartProvider y cualquier componente
@@ -20,6 +20,41 @@ export function useCart() {
   return context
 }
 
+// El carrito se guarda en el navegador (localStorage) para que no se pierda al actualizar la página
+const CLAVE_CARRITO = 'lila-del-alba:carrito'
+
+// ¿La línea guardada tiene la forma esperada? (por si el dato quedó viejo o alguien lo modificó)
+const esLineaValida = (linea) =>
+  Boolean(linea) &&
+  typeof linea.lineId === 'string' &&
+  typeof linea.id === 'string' &&
+  typeof linea.name === 'string' &&
+  Number.isFinite(linea.price) &&
+  Array.isArray(linea.selection) &&
+  Number.isInteger(linea.quantity) &&
+  linea.quantity > 0
+
+// Lee el carrito guardado. Si no hay nada, o no se puede leer, el carrito arranca vacío
+const leerCarritoGuardado = () => {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_CARRITO))
+    return Array.isArray(guardado) ? guardado.filter(esLineaValida) : []
+  } catch {
+    return [] // sin acceso al almacenamiento o JSON dañado
+  }
+}
+
+// Guarda el carrito (o borra la clave si quedó vacío). Si el navegador no deja guardar,
+// la tienda sigue funcionando: el carrito simplemente no sobrevive a una recarga.
+const guardarCarrito = (carrito) => {
+  try {
+    if (carrito.length === 0) localStorage.removeItem(CLAVE_CARRITO)
+    else localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito))
+  } catch {
+    // no se puede guardar: se ignora
+  }
+}
+
 // Cada línea del carrito agrupa unidades idénticas: mismo producto y mismas opciones elegidas
 const crearLineId = (id, selection) =>
   [id, ...selection.map(({ label, value }) => `${label}=${value}`)].join('|')
@@ -35,7 +70,13 @@ const contarUnidades = (lineas, id) =>
 // Todas las actualizaciones son INMUTABLES: nunca se modifica el array original,
 // siempre se devuelve uno nuevo (con spread, .map() o .filter()).
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState([])
+  // Arranca con lo que haya guardado en el navegador (función: se lee una sola vez)
+  const [cart, setCart] = useState(leerCarritoGuardado)
+
+  // Cada vez que el carrito cambia (agregar, eliminar, vaciar) se vuelve a guardar
+  useEffect(() => {
+    guardarCarrito(cart)
+  }, [cart])
 
   // Agrega un producto con la cantidad elegida. Las opciones elegidas viajan en item.selection.
   // Si ya hay uno idéntico (mismo id y mismas opciones) NO se duplica: se suma la cantidad.

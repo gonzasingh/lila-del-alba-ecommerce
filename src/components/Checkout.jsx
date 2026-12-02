@@ -52,9 +52,8 @@ function Checkout() {
       .then((datos) => {
         if (activo) setDatosGuardados(datos)
       })
-      .catch((error) => {
-        // No es grave: el usuario simplemente completa el formulario a mano
-        console.warn('No se pudieron leer los datos de envío guardados:', error.message)
+      .catch(() => {
+        // No es grave: si no se pueden leer, el usuario simplemente completa el formulario a mano
       })
       .finally(() => {
         if (activo) setCargandoDatos(false)
@@ -94,12 +93,6 @@ function Checkout() {
       clear()
     } catch (error) {
       console.error('No se pudo generar la orden:', error)
-      if (error.code === 'permission-denied') {
-        // Casi siempre significa que en Firebase siguen publicadas unas reglas viejas
-        console.warn(
-          'Firestore rechazó la orden. Publicá las reglas actuales de firestore.rules en la consola de Firebase (Firestore Database → Reglas → Publicar).',
-        )
-      }
       setErrorOrden(mensajeErrorOrden(error))
     } finally {
       setEnviando(false)

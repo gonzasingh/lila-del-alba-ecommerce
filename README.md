@@ -206,7 +206,8 @@ El estado del carrito se comparte con toda la aplicación mediante Context API. 
 
 - `CartContext`: el contexto (`createContext`).
 - `CartProvider`: componente que guarda el carrito (un array) en un `useState` y expone el valor del contexto. Envuelve todas las rutas en `App.jsx`,
-  por eso el carrito **no se pierde al navegar** entre páginas.
+  por eso el carrito **no se pierde al navegar** entre páginas. Además se guarda en el navegador (`localStorage`, clave `lila-del-alba:carrito`):
+  se lee al iniciar y se vuelve a guardar con cada cambio (`useEffect`), así que **tampoco se pierde al actualizar la página**.
 - `useCart()`: custom hook (`useContext`) para usar el carrito desde cualquier componente; avisa si se usa fuera del `CartProvider`.
 
 | Valor del contexto | Qué hace |
@@ -238,7 +239,9 @@ descuento en el resumen. Con el stock de ejemplo, los productos con menos de 10 
 así que nunca se puede agregar más que el stock total. Al tocar "Agregar al carrito", `ItemDetail` llama a `addItem` y muestra el aviso
 con "Ver carrito" y "Seguir comprando". En el carrito el cliente ve cada producto con sus opciones, cantidad,
 precio unitario y subtotal, puede eliminarlos de a uno o vaciar el carrito, y ve el total antes de decidir. "Finalizar compra" lleva al checkout (ver "Firebase").
-El carrito vive en memoria, por lo que se vacía al recargar la página (la **sesión** del usuario, en cambio, sí se conserva).
+El carrito se guarda en `localStorage`, por lo que se conserva al recargar la página, al cerrar y volver a abrir la pestaña y durante el inicio de sesión (igual que la **sesión** del usuario).
+Se vacía solo cuando el usuario lo vacía, elimina sus productos o confirma la compra. Si lo guardado está dañado o el navegador no permite usar `localStorage`, la tienda arranca con el carrito vacío y sigue funcionando.
+Guarda los precios del momento en que se agregó cada producto; el stock, en cambio, se vuelve a verificar contra Firestore al confirmar la compra.
 
 ## Firebase
 
@@ -366,6 +369,23 @@ publicado incluya `request.auth` y `userId`. Esto se arregla en la consola de Fi
 en el navegador: un usuario registrado con conocimientos podría enviar una orden con precios alterados o descontar stock sin comprar. Revisá los totales antes de cobrar;
 para impedirlo hace falta validar en el servidor (Cloud Functions).
 
+## Despliegue en Vercel
+
+1. Subí el proyecto a GitHub (el `.env` no se sube: está en `.gitignore`).
+2. En [Vercel](https://vercel.com/) → **Add New → Project**, importá el repositorio. Vercel detecta Vite solo (*Build Command* `npm run build`, *Output Directory* `dist`).
+3. Antes de desplegar, en **Settings → Environment Variables** cargá las seis variables `VITE_FIREBASE_*` con los mismos valores del `.env` (están en `.env.example`).
+   Si las cargás después, hay que volver a desplegar (*Deployments → Redeploy*), porque Vite las incorpora al compilar.
+4. En la consola de Firebase → **Authentication → Configuración → Dominios autorizados**, agregá el dominio que te dio Vercel (por ejemplo `mi-tienda.vercel.app`).
+   Sin esto, el registro y el inicio de sesión fallan en producción.
+5. Publicá las reglas de `firestore.rules` en Firebase (ver *Puesta en marcha*).
+
+**Rutas al recargar:** la tienda es una aplicación de una sola página (React Router). Si se recarga el navegador en `/cart` o en `/item/1`, el servidor tiene que devolver
+`index.html` y dejar que React dibuje la vista. Eso lo resuelve `vercel.json` (`rewrites` hacia `/index.html`); sin ese archivo Vercel respondería `404: NOT_FOUND`.
+
+**Recorrido para probar el sitio publicado:** catálogo → filtrar por categoría → detalle (la cantidad no supera el stock) → agregar al carrito → ver carrito (eliminar / vaciar)
+→ `/checkout` sin sesión (te manda a iniciar sesión y vuelve al checkout con el carrito intacto) → registrarse o ingresar → completar los datos → confirmar la compra
+→ ver el ID de la orden y comprobar que aparece en la colección `orders` de Firestore y que el carrito quedó vacío. Recargar en `/cart`, `/item/1` y `/checkout`, y repetir en el celular.
+
 ## Identidad visual
 
 El diseño sigue el documento *Lila del Alba — Identidad mejorada* (sistema de marca, versión refinada):
@@ -464,6 +484,7 @@ Por seguridad, `getBanners()` valida lo que lee: descarta las diapositivas sin t
 ```
 .env.example              # plantilla de las variables de Firebase (el .env real NO se sube)
 firestore.rules           # reglas de seguridad para publicar en la consola
+vercel.json               # hace que las rutas internas (/cart, /item/1...) funcionen al recargar en Vercel
 scripts/
 ├── seed-firestore.mjs    # npm run seed: carga productos y banners en Firestore
 └── data/

@@ -30,10 +30,12 @@ function ItemDetailContainer() {
         if (activo) setProduct(encontrado)
       } catch (e) {
         // La promesa se rechaza si no existe un producto con ese id o si falla la consulta
-        console.error('No se pudo cargar el producto:', e)
+        const noExiste = e.code === 'app/producto-inexistente'
+        // Un id que no existe es esperable (link viejo, URL mal escrita): no se registra como error
+        if (!noExiste) console.error('No se pudo cargar el producto:', e)
         if (activo) {
           setError(
-            e.code === 'app/producto-inexistente'
+            noExiste
               ? 'No encontramos este producto. Puede que ya no esté disponible.'
               : 'No pudimos cargar el producto. Revisá tu conexión e intentá de nuevo.',
           )
