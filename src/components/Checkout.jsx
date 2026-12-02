@@ -11,7 +11,7 @@ import { formatearPrecio } from '../utils/formatearPrecio'
 import ilustracionGracias from '../assets/gracias-por-tu-compra.svg'
 import './Checkout.css'
 
-// Mensaje claro para cada motivo por el que puede fallar la generación de la orden
+// Mensaje por cada motivo por el que puede fallar la generacion d orden
 const mensajeErrorOrden = (error) => {
   if (error instanceof SinStockError) {
     const detalle = error.faltantes.map((f) => `${f.name} (quedan ${f.disponible})`).join(', ')
@@ -32,8 +32,8 @@ const mensajeErrorOrden = (error) => {
   return 'No pudimos generar la orden. Intentá de nuevo en unos minutos.'
 }
 
-// Checkout (ruta /checkout, protegida por ProtectedRoute): muestra la compra, pide los datos de
-// entrega y, al confirmar, guarda la orden en Firestore. Después muestra el id de la orden.
+// Checkout (ruta /checkout,protegida por ProtectedRoute):muestra la compra, pide los datos de
+// entrega y, confirmar, guarda la orden en Firestore. Despues muestra el id de la orden.
 function Checkout() {
   const { user } = useAuth()
   const { lines, subtotal, discount, totalPrice, clear } = useCart()
