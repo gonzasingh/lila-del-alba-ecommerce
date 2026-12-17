@@ -7,7 +7,10 @@ import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { BaseAjenaError, crearOrden, SinStockError } from '../services/orders'
 import { obtenerDatosEnvio } from '../services/users'
+import { obtenerWhatsapp } from '../services/tienda'
+import { WHATSAPP_POR_DEFECTO } from '../constants/admin'
 import { formatearPrecio } from '../utils/formatearPrecio'
+import { mensajePedido, urlWhatsapp } from '../utils/whatsapp'
 import ilustracionGracias from '../assets/gracias-por-tu-compra.svg'
 import './Checkout.css'
 
@@ -32,15 +35,18 @@ const mensajeErrorOrden = (error) => {
   return 'No pudimos generar la orden. Intentá de nuevo en unos minutos.'
 }
 
-// Checkout (ruta /checkout,protegida por ProtectedRoute):muestra la compra, pide los datos de
-// entrega y, confirmar, guarda la orden en Firestore. Despues muestra el id de la orden.
+// Checkout (ruta /checkout, protegida por ProtectedRoute): muestra la compra, pide los datos de
+// entrega y, al confirmar, guarda la orden en Firestore. Después muestra el id de la orden y abre
+// WhatsApp con el pedido, para coordinar el pago y la entrega.
 function Checkout() {
   const { user } = useAuth()
   const { lines, subtotal, discount, totalPrice, clear } = useCart()
 
   const [enviando, setEnviando] = useState(false)
   const [errorOrden, setErrorOrden] = useState('')
-  const [orden, setOrden] = useState(null) // { id, total } cuando la compra se completó
+  const [orden, setOrden] = useState(null) // { id, total, whatsapp } cuando la compra se completó
+  // Número que recibe los pedidos (se lee antes, para abrir WhatsApp apenas se guarda la orden)
+  const [numeroWhatsapp, setNumeroWhatsapp] = useState(WHATSAPP_POR_DEFECTO)
   // Datos de envío que el usuario guardó en su cuenta (para completar el formulario)
   const [datosGuardados, setDatosGuardados] = useState(null)
   const [cargandoDatos, setCargandoDatos] = useState(true)
@@ -58,6 +64,10 @@ function Checkout() {
       .finally(() => {
         if (activo) setCargandoDatos(false)
       })
+
+    obtenerWhatsapp().then((numero) => {
+      if (activo) setNumeroWhatsapp(numero)
+    })
 
     return () => {
       activo = false
@@ -88,9 +98,23 @@ function Checkout() {
         descuento: discount,
         total: totalPrice,
       })
+      const whatsapp = urlWhatsapp(
+        numeroWhatsapp,
+        mensajePedido({
+          id,
+          email: user.email,
+          comprador,
+          lineas: lines,
+          subtotal,
+          descuento: discount,
+          total: totalPrice,
+        }),
+      )
       // El carrito se vacía solo después de que la orden se creó correctamente
-      setOrden({ id, total: totalPrice })
+      setOrden({ id, total: totalPrice, whatsapp })
       clear()
+      // Si el navegador bloquea la ventana nueva, en la confirmación queda el botón para abrirlo
+      window.open(whatsapp, '_blank', 'noopener')
     } catch (error) {
       console.error('No se pudo generar la orden:', error)
       setErrorOrden(mensajeErrorOrden(error))
@@ -111,10 +135,28 @@ function Checkout() {
           <p className="cart__orden-id">{orden.id}</p>
           <p>Total: {formatearPrecio(orden.total)}</p>
         </div>
-        <p className="cart__mensaje">Guardá este número para consultar por tu pedido.</p>
-        <Link className="cart__boton cart__boton--principal" to="/">
-          Seguir comprando
-        </Link>
+        <p className="cart__mensaje">
+          Te abrimos WhatsApp con el detalle del pedido y tus datos de entrega. Tocá <strong>Enviar</strong> para
+          que lo recibamos y coordinemos el pago y el envío. Si no se abrió, usá este botón:
+        </p>
+        <div className="cart__acciones-final">
+          <a
+            className="cart__boton cart__boton--principal cart__boton--whatsapp"
+            href={orden.whatsapp}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3.2a8.8 8.8 0 0 0-7.6 13.2L3.2 20.8l4.5-1.2A8.8 8.8 0 1 0 12 3.2Z" />
+              <path d="M9 8.4c.2-.4.4-.4.7-.4h.5c.2 0 .4 0 .5.4l.7 1.6c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.4.7 1 1.3 1.6 1.7.4.3.8.5 1.2.6.2.1.4 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.5.7c.2.1.3.3.3.5 0 .5-.2 1.2-.7 1.5-.5.4-1.3.6-2.2.3a9 9 0 0 1-5.4-4.8c-.4-1-.4-1.9.2-2.8Z" />
+            </svg>
+            Enviar pedido por WhatsApp
+            <span className="sr-only"> (se abre en una pestaña nueva)</span>
+          </a>
+          <Link className="cart__boton cart__boton--secundario" to="/">
+            Seguir comprando
+          </Link>
+        </div>
       </main>
     )
   }

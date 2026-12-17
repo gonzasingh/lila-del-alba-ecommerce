@@ -4,8 +4,8 @@
 // Los datos de la configuración vienen de variables de entorno (archivo .env, que NO se sube a GitHub;
 // ver .env.example). En Vercel se cargan en Settings → Environment Variables.
 import { initializeApp } from 'firebase/app'
-import { getFirestore } from 'firebase/firestore'
-import { getAuth } from 'firebase/auth'
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
+import { connectAuthEmulator, getAuth } from 'firebase/auth'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -24,6 +24,12 @@ const app = firebaseConfigured ? initializeApp(firebaseConfig) : null
 
 export const db = app ? getFirestore(app) : null
 export const auth = app ? getAuth(app) : null
+
+// Para probar en la computadora sin tocar la base real (ver "Probar el panel sin tocar la base real" en el README)
+if (app && import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULADOR === 'true') {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+}
 
 // Los servicios llaman a esta función antes de usar Firebase: si faltan las variables de entorno
 // la operación falla con un error claro (que la interfaz muestra) y no con un fallo confuso del SDK.

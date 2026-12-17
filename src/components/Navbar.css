@@ -61,7 +61,21 @@
 
 .navbar__lista {
   display: flex;
+  flex-wrap: wrap; /* con muchas categorías pasa a dos filas en lugar de salirse de la barra */
+  justify-content: flex-end;
   gap: 0.25rem;
+}
+
+/* Etiqueta "Panel" junto al logo, en el panel de administración */
+.navbar__panel {
+  margin-left: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background-color: var(--amanecer-suave);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--noche);
 }
 
 .navbar__enlace {

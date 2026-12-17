@@ -68,6 +68,7 @@ La configuración de Firebase **no está escrita en el código**: se lee de vari
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Id del remitente de mensajes |
 | `VITE_FIREBASE_APP_ID` | Id de la app web |
 | `VITE_BANNERS_URL` | *(opcional)* URL remota con el JSON de banners |
+| `VITE_FIREBASE_EMULADOR` | *(opcional, solo `npm run dev`)* `true` conecta con los emuladores locales de Firebase |
 
 Todos los datos salen de *Consola de Firebase → Configuración del proyecto → Tus apps → Configuración del SDK*.
 Después de cambiar el `.env` hay que reiniciar `npm run dev`.
@@ -81,22 +82,25 @@ Así el Navbar, el `CartWidget` y el Footer están presentes en todas las págin
 ```jsx
 <BrowserRouter>
   <AuthProvider>
-    <CartProvider>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<ItemListContainer greeting="..." />} />
-          <Route path="/category/:id" element={<ItemListContainer />} />
-          <Route path="/item/:id" element={<ItemDetailContainer />} />
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/login" element={<AuthForm modo="login" />} />
-          <Route path="/registro" element={<AuthForm modo="registro" />} />
-          <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
-          <Route path="/cuenta/envio" element={<ProtectedRoute><DatosEnvio /></ProtectedRoute>} />
-          <Route path="/cuenta/contrasena" element={<ProtectedRoute><CambiarContrasena /></ProtectedRoute>} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-    </CartProvider>
+    <CategoriasProvider>
+      <CartProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<ItemListContainer greeting="..." />} />
+            <Route path="/category/:id" element={<ItemListContainer />} />
+            <Route path="/item/:id" element={<ItemDetailContainer />} />
+            <Route path="/cart" element={<Cart />} />
+            <Route path="/login" element={<AuthForm modo="login" />} />
+            <Route path="/registro" element={<AuthForm modo="registro" />} />
+            <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
+            <Route path="/cuenta/envio" element={<ProtectedRoute><DatosEnvio /></ProtectedRoute>} />
+            <Route path="/cuenta/contrasena" element={<ProtectedRoute><CambiarContrasena /></ProtectedRoute>} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+          <Route path="/admin/*" element={<Panel />} />
+        </Routes>
+      </CartProvider>
+    </CategoriasProvider>
   </AuthProvider>
 </BrowserRouter>
 ```
@@ -112,6 +116,7 @@ Así el Navbar, el `CartWidget` y el Footer están presentes en todas las págin
 | `/checkout` | **Ruta protegida** (`ProtectedRoute` + `Checkout`): datos de entrega y confirmación de la compra. Sin sesión iniciada redirige a `/login`; con el carrito vacío redirige a `/cart`. |
 | `/cuenta/envio` | **Ruta protegida** (`DatosEnvio`): el usuario guarda su dirección de entrega para que el checkout la complete sola. |
 | `/cuenta/contrasena` | **Ruta protegida** (`CambiarContrasena`): cambio de contraseña (pide la actual). |
+| `/admin/*` | Panel de administración (fuera del `Layout`, se carga aparte con `lazy`). Solo para la cuenta administradora: ver "Panel de administración". |
 | `*` | Error 404: página no encontrada (`NotFound`) |
 
 - **Links sin recargas:** toda la navegación interna usa `Link` / `NavLink` (nunca `<a>`), así que la página no se recarga y el estado de React se conserva.
@@ -254,8 +259,11 @@ La conexión se centraliza en **`src/firebase/config.js`**: inicializa la app co
 | Colección | Contenido | Quién la usa |
 |-----------|-----------|--------------|
 | `products` | Un documento por producto (el id del documento es el id del producto), con `order` para ordenar. | `services/products.js` (listado, categoría con `where` y detalle con `getDoc`) |
-| `orders` | Una orden por compra, asociada al usuario autenticado. | `services/orders.js` (`addDoc`) |
-| `banners` | Una diapositiva por documento (mismos campos que `banners.json`, más `order`). | `services/banners.js` |
+| `orders` | Una orden por compra web (`status: "generada"`) o por venta registrada en el panel (`source: "local"`). El panel le suma `payments` (cobros) y la confirma o cancela. | `services/orders.js`, `services/ventas.js` |
+| `costs` | Costo de cada producto (mismo id que el producto). Solo lo lee la administradora. | `services/catalogo.js` |
+| `movements` | Movimientos de caja que no son ventas: egresos (reinversión, gastos, retiro) e ingresos. | `services/caja.js` |
+| `config` | `categorias` (menú de la tienda), `tienda` (WhatsApp que recibe los pedidos) y `caja` (saldo inicial y lo contado). | `services/categorias.js`, `tienda.js`, `caja.js` |
+| `banners` | Una diapositiva por documento (mismos campos que `banners.json`, más `order`, `active`, `from` y `to`). | `services/banners.js` |
 | `users` | Un documento por usuario (el id es su `uid`) con sus **datos de envío** (`shipping`: `name`, `phone`, `address`, `city`, `notes`) y `updatedAt`. Cada usuario solo accede al suyo. | `services/users.js` (`getDoc` / `setDoc`) |
 
 **Documento de `products`** (el id del documento, por ejemplo `"2"`, es el id del producto; `aromas`, `presentation` y `container` aparecen solo en los productos que los tienen):
@@ -328,18 +336,24 @@ La conexión se centraliza en **`src/firebase/config.js`**: inicializa la app co
 1. En el carrito, "Finalizar compra" lleva a **`/checkout`**, envuelto en `ProtectedRoute`: sin sesión iniciada redirige a `/login` (con un aviso) y, al ingresar,
    vuelve al checkout. Con el carrito vacío redirige a `/cart`, así que no se puede generar una orden sin productos.
 2. El usuario completa los datos de entrega (nombre y apellido, teléfono, dirección y ciudad obligatorios; información adicional opcional). Si falta algo, **no se crea la orden**.
-3. Al confirmar, `crearOrden` (`services/orders.js`): verifica que haya stock, guarda la orden con **`addDoc`** en `orders` (con el `userId` y el `userEmail` del usuario,
-   los datos del comprador, los productos con id, nombre, precio unitario y cantidad, el total y la fecha con **`serverTimestamp()`**) y luego descuenta el stock comprado.
+3. Al confirmar, `crearOrden` (`services/orders.js`): verifica que haya stock y guarda la orden en `orders` (con el `userId` y el `userEmail` del usuario,
+   los datos del comprador, los productos con id, nombre, precio unitario y cantidad, el total y la fecha con **`serverTimestamp()`**) **y descuenta el stock en el mismo lote**:
+   se guardan las dos cosas o ninguna.
 4. Solo si la orden se creó bien se muestra su **id** y se **vacía el carrito**. Si ocurre un error (sin stock, sin conexión, permisos...) se muestra el mensaje y el carrito queda como estaba.
+5. Con la orden creada se abre **WhatsApp** con el pedido escrito (productos, total y datos de entrega) dirigido al número de la tienda, para que la clienta solo toque *Enviar*.
+   Si el navegador bloquea la ventana, la confirmación tiene el botón **Enviar pedido por WhatsApp**. El número se cambia desde el panel (Ventas); por defecto es `543815686010`.
 
 ### Reglas de seguridad (`firestore.rules`)
 
 La seguridad **no depende de la interfaz**: aunque alguien llame a Firestore por su cuenta, las reglas exigen autenticación.
 
-- `orders`: **solo un usuario autenticado puede crear** una orden, y el `userId` / `userEmail` deben ser los de su propia sesión. Se valida la estructura y el tamaño de los campos y que la
-  fecha sea la del servidor. Nadie puede leer, modificar ni borrar órdenes desde el sitio (se consultan en la consola de Firebase).
-- `products`: lectura pública. Solo un usuario autenticado puede **restar** stock (única modificación permitida); no se pueden crear ni borrar productos.
-- `banners`: lectura pública, sin escritura.
+La administradora es la cuenta `eliana.monteros.8141@gmail.com` (función `esAdmin()` de las reglas y `src/constants/admin.js`).
+
+- `orders`: un cliente con sesión **solo puede crear** su orden, y el `userId` / `userEmail` deben ser los de su propia sesión. Se valida la estructura y el tamaño de los campos y que la
+  fecha sea la del servidor. Leer, corregir, confirmar, cancelar y borrar órdenes: solo la administradora.
+- `products`: lectura pública. Un cliente con sesión solo puede **restar** stock; crear, editar y borrar productos: solo la administradora.
+- `banners`: lectura pública; escritura solo de la administradora.
+- `costs`, `movements` y `config/caja`: solo la administradora. `config/categorias` y `config/tienda` se leen públicamente.
 - `users/{uid}`: solo el propio usuario puede leer y guardar su documento; se valida la forma de los datos de envío (los mismos campos y límites que el comprador de una orden) y que `updatedAt` sea la fecha del servidor. No se puede borrar.
 
 ### Si la base es la del sitio ya publicado
@@ -368,6 +382,41 @@ publicado incluya `request.auth` y `userId`. Esto se arregla en la consola de Fi
 **Límites de seguridad (sin servidor propio):** las reglas exigen sesión iniciada y validan la forma de la orden, pero la compra se arma
 en el navegador: un usuario registrado con conocimientos podría enviar una orden con precios alterados o descontar stock sin comprar. Revisá los totales antes de cobrar;
 para impedirlo hace falta validar en el servidor (Cloud Functions).
+
+## Panel de administración
+
+Ruta **`/admin`**. Solo entra la cuenta de la administradora: con esa sesión, el menú de la inicial muestra **Panel de administración** (y dentro del panel, **Ver la tienda**).
+Cualquier otra cuenta ve "Acceso restringido", y aunque llamara a Firestore por su cuenta, las reglas rechazan la operación.
+
+**Antes de usarlo, en el proyecto de Firebase de esta tienda:**
+
+1. Crear la cuenta `eliana.monteros.8141@gmail.com`: registrándose en `/registro` con ese email y su contraseña, o en *Authentication → Usuarios → Agregar usuario*.
+   La contraseña no está en el código. Hacelo enseguida: las reglas reconocen a la administradora por el email, así que la cuenta tiene que ser de ella.
+2. Publicar el `firestore.rules` de este repositorio (ver "Puesta en marcha").
+
+**Secciones**
+
+| Sección | Qué hace |
+|---------|----------|
+| Ventas | Pedidos web por confirmar (confirmar con cobro total, parcial o sin cobrar; corregir; cancelar devolviendo el stock). Registro de ventas por semana (lunes a domingo) con cobrado, saldo y estado. Registrar ventas en persona. Cambiar el número de WhatsApp que recibe los pedidos. |
+| Stock | Precio, precio x10, costo y unidades de cada producto, editables en la tabla (se guardan al salir del campo). Crear, editar (con foto) y eliminar productos. |
+| Caja | Lo que debería haber en efectivo y en la cuenta (saldo inicial + cobros − egresos + ingresos) contra lo que hay en realidad. Egresos por destino y lista de movimientos editable. |
+| Banners | Crear, editar, ocultar, programar por fechas, reordenar y eliminar las diapositivas del carrusel, con vista previa. "Cargar los banners actuales" copia `banners.json` a Firestore para editarlos. |
+| Categorías | Agregar, renombrar, reordenar y eliminar las categorías del menú (hasta 10). Al eliminar una con productos, se elige a qué categoría pasan. |
+
+Cada corrección de una venta o un movimiento muestra antes de guardar cómo quedan el stock y la caja. Los cambios de stock se hacen en transacciones: si no alcanza el stock, no se guarda nada.
+Las fotos se achican en el navegador y se guardan dentro del documento (no usa Firebase Storage).
+
+### Probar el panel sin tocar la base real
+
+Con [Firebase CLI](https://firebase.google.com/docs/cli) y Java instalados:
+
+```bash
+firebase emulators:start --only auth,firestore --project demo-lila
+```
+
+En un `.env.local` poné `VITE_FIREBASE_PROJECT_ID=demo-lila`, cualquier valor en las demás variables `VITE_FIREBASE_*` y `VITE_FIREBASE_EMULADOR=true`.
+Con `npm run dev` la tienda usa los emuladores: registrá la cuenta de la administradora en `/registro` y cargá productos desde el panel.
 
 ## Despliegue en Vercel
 
@@ -531,24 +580,46 @@ src/
 │   ├── ResumenCompra.jsx            # resumen compartido por carrito y checkout
 │   ├── ScrollToTop.jsx
 │   └── UserWidget.jsx / .css        # círculo de la cuenta: ícono de ingreso o inicial + menú
+├── admin/                # panel de administración (/admin), se carga aparte
+│   ├── Panel.jsx         # acceso, datos en tiempo real y rutas del panel
+│   ├── Ventas.jsx / VentaEditor.jsx / LineasVenta.jsx
+│   ├── Stock.jsx / ProductoEditor.jsx
+│   ├── Caja.jsx / MovimientoEditor.jsx
+│   ├── Banners.jsx / BannerEditor.jsx
+│   ├── Categorias.jsx
+│   ├── datos.js / efectos.js / ui.jsx
+│   └── panel.css
 ├── constants/
-│   └── categories.js     # categorías de la tienda
+│   ├── admin.js          # cuenta administradora, WhatsApp por defecto, medios de pago
+│   └── categories.js     # categorías iniciales (las del menú se editan desde el panel)
 ├── context/
-│   ├── AuthContext.jsx   # AuthContext, AuthProvider y el hook useAuth (onAuthStateChanged)
-│   └── CartContext.jsx   # CartContext, CartProvider y el hook useCart
+│   ├── AuthContext.jsx   # AuthContext, AuthProvider y el hook useAuth (onAuthStateChanged, isAdmin)
+│   ├── CartContext.jsx   # CartContext, CartProvider y el hook useCart
+│   └── CategoriasContext.jsx  # categorías del menú en tiempo real (config/categorias)
 ├── firebase/
 │   └── config.js         # inicialización de Firebase: exporta db y auth (variables de entorno)
+├── hooks/
+│   └── useFirestore.js   # lecturas en tiempo real (onSnapshot) para el panel
 ├── services/
 │   ├── auth.js           # registrar, iniciar y cerrar sesión; cambiar contraseña; observar la sesión
-│   ├── banners.js        # getBanners: lee y valida las diapositivas del carrusel
-│   ├── orders.js         # crearOrden: addDoc en "orders" + descuento de stock
+│   ├── banners.js        # getBanners y la edición de banners del panel
+│   ├── caja.js           # movimientos y saldos de la caja
+│   ├── catalogo.js       # altas, cambios y bajas de productos y costos
+│   ├── categorias.js     # categorías del menú
+│   ├── orders.js         # crearOrden: orden + descuento de stock en un solo lote
 │   ├── products.js       # getProducts y getProductById (Firestore)
-│   └── users.js          # datos de envío del usuario: obtenerDatosEnvio y guardarDatosEnvio (colección "users")
+│   ├── tienda.js         # número de WhatsApp que recibe los pedidos
+│   ├── users.js          # datos de envío del usuario: obtenerDatosEnvio y guardarDatosEnvio (colección "users")
+│   └── ventas.js         # confirmar, cobrar, corregir, cancelar y registrar ventas (con stock)
 ├── utils/
 │   ├── erroresAuth.js    # mensajes en español para los errores de Authentication
+│   ├── fechas.js         # formatos de fecha y semanas de lunes a domingo
 │   ├── filtrarProductos.js  # búsqueda y orden de la lista
 │   ├── formatearPrecio.js
-│   └── precios.js        # calcularPrecios: descuento por pack x10
+│   ├── imagen.js         # achica las fotos antes de guardarlas
+│   ├── precios.js        # calcularPrecios: descuento por pack x10
+│   ├── ventas.js         # cobrado, saldo, estado, cambios de stock y cálculo de la caja
+│   └── whatsapp.js       # mensaje y enlace de WhatsApp del pedido
 ├── App.jsx               # BrowserRouter, providers y definición de las rutas
 ├── index.css
 └── main.jsx              # punto de entrada

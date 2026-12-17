@@ -33,6 +33,48 @@ function EnlaceBanner({ href, className, children }) {
   )
 }
 
+// Una diapositiva. Se exporta para que el panel muestre la vista previa con el mismo diseño
+export function BannerSlide({ slide, activa = true, etiqueta, primera = false }) {
+  const clases = [
+    'banner__slide',
+    `banner__slide--${slide.theme}`,
+    slide.image && slide.imageFit === 'cover' ? 'banner__slide--foto' : '',
+    slide.image ? '' : 'banner__slide--solo-texto',
+    activa ? 'banner__slide--activa' : '',
+  ]
+
+  return (
+    <div
+      className={clases.filter(Boolean).join(' ')}
+      role="group"
+      aria-roledescription="slide"
+      aria-label={etiqueta}
+      inert={!activa}
+    >
+      <div className="banner__texto">
+        <h2 className="banner__titulo">{slide.title}</h2>
+        {slide.text && <p className="banner__descripcion">{slide.text}</p>}
+        {slide.buttonText && slide.link && (
+          <EnlaceBanner className="banner__boton" href={slide.link}>
+            {slide.buttonText}
+          </EnlaceBanner>
+        )}
+      </div>
+
+      {slide.image && (
+        <img
+          className="banner__imagen"
+          src={slide.image}
+          alt={slide.imageAlt}
+          loading={primera ? 'eager' : 'lazy'}
+          decoding="async"
+          draggable="false"
+        />
+      )}
+    </div>
+  )
+}
+
 // Carrusel de novedades y promociones. Las diapositivas vienen de un JSON editable (ver src/services/banners.js),
 // por lo que se pueden cambiar, agregar o quitar sin tocar el código.
 function Banner() {
@@ -122,48 +164,15 @@ function Banner() {
         onPointerUp={handlePointerUp}
         onPointerCancel={() => (inicioX.current = null)}
       >
-        {slides.map((slide, posicion) => {
-          const activa = posicion === indice
-          const clases = [
-            'banner__slide',
-            `banner__slide--${slide.theme}`,
-            slide.image && slide.imageFit === 'cover' ? 'banner__slide--foto' : '',
-            slide.image ? '' : 'banner__slide--solo-texto',
-            activa ? 'banner__slide--activa' : '',
-          ]
-
-          return (
-            <div
-              key={slide.id}
-              className={clases.filter(Boolean).join(' ')}
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`${posicion + 1} de ${total}`}
-              inert={!activa}
-            >
-              <div className="banner__texto">
-                <h2 className="banner__titulo">{slide.title}</h2>
-                {slide.text && <p className="banner__descripcion">{slide.text}</p>}
-                {slide.buttonText && slide.link && (
-                  <EnlaceBanner className="banner__boton" href={slide.link}>
-                    {slide.buttonText}
-                  </EnlaceBanner>
-                )}
-              </div>
-
-              {slide.image && (
-                <img
-                  className="banner__imagen"
-                  src={slide.image}
-                  alt={slide.imageAlt}
-                  loading={posicion === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  draggable="false"
-                />
-              )}
-            </div>
-          )
-        })}
+        {slides.map((slide, posicion) => (
+          <BannerSlide
+            key={slide.id}
+            slide={slide}
+            activa={posicion === indice}
+            etiqueta={`${posicion + 1} de ${total}`}
+            primera={posicion === 0}
+          />
+        ))}
       </div>
 
       {total > 1 && (

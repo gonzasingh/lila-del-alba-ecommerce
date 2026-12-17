@@ -3,6 +3,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // La administradora de la tienda: la misma cuenta que src/constants/admin.js.
+    // La cuenta tiene que existir en Authentication (ver "Panel de administración" en el README).
+    function esAdmin() {
+      return request.auth != null
+          && request.auth.token.email == 'eliana.monteros.8141@gmail.com';
+    }
+
     // Datos de envío: son los mismos en una orden (buyer) y en los datos guardados de la cuenta (shipping)
     function datosEnvioValidos(d) {
       return d.keys().hasOnly(['name', 'phone', 'address', 'city', 'notes'])
@@ -14,21 +21,35 @@ service cloud.firestore {
           && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500));
     }
 
-    // El catálogo es público. Solo un usuario con sesión iniciada puede RESTAR stock (al comprar).
+    // El catálogo es público y lo administra el panel. Un cliente con sesión iniciada solo puede
+    // RESTAR stock (al comprar).
     match /products/{productId} {
       allow read: if true;
-      allow update: if request.auth != null
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
-                    && request.resource.data.stock is int
-                    && request.resource.data.stock >= 0
-                    && request.resource.data.stock < resource.data.stock;
-      allow create, delete: if false;
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+                    || (request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+                        && request.resource.data.stock is int
+                        && request.resource.data.stock >= 0
+                        && request.resource.data.stock < resource.data.stock);
     }
 
-    // Las promociones del banner se editan desde la consola de Firebase
+    // Costo de cada producto (mismo id que el producto): solo lo ve la administradora
+    match /costs/{productId} {
+      allow read, write: if esAdmin();
+    }
+
+    // Diapositivas del carrusel de la home: se editan desde el panel (Banners)
     match /banners/{bannerId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if esAdmin();
+    }
+
+    // Configuración: las categorías del menú y el WhatsApp de pedidos son públicos;
+    // los saldos de la caja (config/caja) solo los ve la administradora.
+    match /config/{documento} {
+      allow read: if documento in ['categorias', 'tienda'] || esAdmin();
+      allow write: if esAdmin();
     }
 
     // Datos de cada usuario (hoy, sus datos de envío). El documento tiene como id el uid del usuario:
@@ -43,10 +64,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Las órdenes tienen datos personales: solo las puede CREAR un usuario autenticado, y a su nombre.
-    // Nadie puede leerlas, cambiarlas ni borrarlas desde el sitio (se consultan en la consola de Firebase).
+    // Órdenes: un cliente con sesión solo puede CREAR la suya (pedido web). La administradora las ve
+    // todas, registra ventas en persona y las corrige desde el panel.
     match /orders/{orderId} {
-      allow create: if request.auth != null
+      allow create: if esAdmin()
+                    || (request.auth != null
                     // La orden queda asociada al usuario que tiene la sesión iniciada
                     && request.resource.data.userId == request.auth.uid
                     && request.resource.data.userEmail == request.auth.token.email
@@ -65,8 +87,13 @@ service cloud.firestore {
                     && request.resource.data.total > 0
                     && request.resource.data.status == 'generada'
                     // La fecha la pone el servidor (serverTimestamp), no el navegador
-                    && request.resource.data.date == request.time;
-      allow read, update, delete: if false;
+                    && request.resource.data.date == request.time);
+      allow read, update, delete: if esAdmin();
+    }
+
+    // Movimientos de caja que no son ventas (egresos, aportes): solo la administradora
+    match /movements/{movementId} {
+      allow read, write: if esAdmin();
     }
   }
 }

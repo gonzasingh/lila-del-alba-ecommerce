@@ -1,15 +1,7 @@
 // Órdenes de compra en Firestore.
-// La orden se guarda con addDoc en la colección "orders", asociada al usuario autenticado,
-// y después se descuenta el stock de los productos comprados.
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  increment,
-  serverTimestamp,
-  writeBatch,
-} from 'firebase/firestore'
+// La orden se guarda en la colección "orders", asociada al usuario autenticado, y en el MISMO lote
+// se descuenta el stock de los productos comprados: o se hacen las dos cosas o ninguna.
+import { collection, doc, getDoc, increment, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db, exigirFirebase } from '../firebase/config'
 
 // Error propio para avisar qué productos ya no tienen stock suficiente
@@ -72,9 +64,9 @@ const verificarStock = async (pedido, lineas) => {
   const ids = Object.keys(pedido)
   const productos = await Promise.all(ids.map((id) => getDoc(doc(db, 'products', id))))
 
-  // Protección: solo se compra sobre productos cargados por este proyecto (npm run seed
-  // los guarda con "img"). Si no, se corta acá, antes de escribir nada.
-  if (productos.some((p) => p.exists() && !p.data().img)) throw new BaseAjenaError()
+  // Protección: solo se compra sobre productos cargados por este proyecto (npm run seed y el panel
+  // los guardan con el campo "img", aunque esté vacío). Si no, se corta acá, antes de escribir nada.
+  if (productos.some((p) => p.exists() && p.data().img === undefined)) throw new BaseAjenaError()
 
   const faltantes = ids.flatMap((id, i) => {
     const disponible = productos[i].exists() ? productos[i].data().stock : 0
@@ -84,33 +76,27 @@ const verificarStock = async (pedido, lineas) => {
   if (faltantes.length > 0) throw new SinStockError(faltantes)
 }
 
-// Descuenta del stock lo comprado (todos los productos juntos, en un solo lote).
-// La orden ya está guardada: si esto falla no se anula la compra, solo se deja un aviso en la consola.
-const descontarStock = async (pedido) => {
-  try {
-    const lote = writeBatch(db)
-    Object.entries(pedido).forEach(([id, unidades]) => {
-      lote.update(doc(db, 'products', id), { stock: increment(-unidades) })
-    })
-    await lote.commit()
-  } catch (error) {
-    console.warn('La orden se guardó, pero no se pudo descontar el stock:', error.message)
-  }
-}
-
-// Crea la orden y devuelve su id. Si algo falla lanza el error (el carrito NO se toca acá)
+// Crea la orden, descuenta el stock y devuelve el id. Si algo falla lanza el error (el carrito NO se toca acá)
 export const crearOrden = async (datos) => {
   exigirFirebase()
 
   const pedido = unidadesPorProducto(datos.lineas)
   await verificarStock(pedido, datos.lineas)
 
-  const referencia = await addDoc(collection(db, 'orders'), {
-    ...armarOrden(datos),
-    date: serverTimestamp(),
+  const referencia = doc(collection(db, 'orders'))
+  const lote = writeBatch(db)
+  lote.set(referencia, { ...armarOrden(datos), date: serverTimestamp() })
+  Object.entries(pedido).forEach(([id, unidades]) => {
+    lote.update(doc(db, 'products', id), { stock: increment(-unidades) })
   })
 
-  await descontarStock(pedido)
+  try {
+    await lote.commit()
+  } catch (error) {
+    // Las reglas rechazan el lote si el stock quedaría negativo (alguien compró lo mismo un instante antes)
+    if (error.code === 'permission-denied') await verificarStock(pedido, datos.lineas)
+    throw error
+  }
 
   return referencia.id
 }

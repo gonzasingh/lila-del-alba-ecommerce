@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { CATEGORIAS } from '../constants/categories'
+import { useCategorias } from '../context/CategoriasContext'
 import logoOscuro from '../assets/logo-horizontal-oscuro.svg'
 import './Footer.css'
 
@@ -7,6 +7,7 @@ import './Footer.css'
 // Los links internos usan <Link> para navegar sin recargar la página.
 function Footer() {
   const anio = new Date().getFullYear()
+  const { categorias } = useCategorias()
 
   return (
     <footer className="footer">
@@ -20,7 +21,7 @@ function Footer() {
         <nav className="footer__columna" aria-label="Categorías (pie de página)">
           <h2 className="footer__titulo">Categorías</h2>
           <ul className="footer__lista">
-            {CATEGORIAS.map((categoria) => (
+            {categorias.map((categoria) => (
               <li key={categoria.id}>
                 <Link className="footer__enlace" to={`/category/${categoria.id}`}>
                   {categoria.nombre}

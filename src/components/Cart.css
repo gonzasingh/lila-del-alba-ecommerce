@@ -263,6 +263,35 @@
   user-select: all;
 }
 
+/* Compra confirmada: WhatsApp como acción principal y "Seguir comprando" debajo */
+.cart__acciones-final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cart--vacio .cart__acciones-final .cart__boton {
+  min-width: min(320px, 100%);
+}
+
+.cart__boton--whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.cart__boton--whatsapp svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
 .cart__seguir {
   align-self: center;
   margin-top: 0.25rem;

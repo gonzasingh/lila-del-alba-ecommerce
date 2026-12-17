@@ -38,7 +38,7 @@ const validar = (modo, { email, password, confirmar }) => {
 }
 
 function AuthForm({ modo }) {
-  const { user, loading, login, register } = useAuth()
+  const { user, loading, login, register, isAdmin } = useAuth()
   const location = useLocation()
   const textos = TEXTOS[modo]
 
@@ -79,7 +79,8 @@ function AuthForm({ modo }) {
   if (loading) return <Cargando mensaje="Verificando tu sesión..." />
 
   // Con la sesión iniciada no tiene sentido ver este formulario: vuelve a donde quería ir
-  if (user) return <Navigate to={destino} replace />
+  // La administradora entra directo al panel (salvo que viniera de otra página)
+  if (user) return <Navigate to={isAdmin && destino === '/' ? '/admin' : destino} replace />
 
   const campos = [
     { id: 'email', etiqueta: 'Email', type: 'email', autoComplete: 'email' },

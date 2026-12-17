@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { getProducts } from '../services/products'
-import { CATEGORIAS, getNombreCategoria } from '../constants/categories'
+import { useCategorias } from '../context/CategoriasContext'
 import { filtrarYOrdenar } from '../utils/filtrarProductos'
 import Banner from './Banner'
 import ItemList from './ItemList'
@@ -14,7 +14,11 @@ import './ItemListContainer.css'
 function ItemListContainer({ greeting }) {
   // El :id de la URL es la categoría (queda undefined en "/")
   const { id: categoryId } = useParams()
-  const categoriaValida = !categoryId || CATEGORIAS.some((categoria) => categoria.id === categoryId)
+  const { categorias, cargando: cargandoCategorias, nombreDe } = useCategorias()
+  // Mientras se leen las categorías guardadas, una categoría nueva todavía no figura en la lista:
+  // se la da por válida para no mostrar un 404 por un instante
+  const categoriaValida =
+    !categoryId || cargandoCategorias || categorias.some((categoria) => categoria.id === categoryId)
 
   // Productos obtenidos de la "API". Arranca como un array vacío
   const [items, setItems] = useState([])
@@ -71,7 +75,7 @@ function ItemListContainer({ greeting }) {
       <div className="item-list-container__encabezado" id="catalogo">
         <div>
           <h1 className="item-list-container__titulo">
-            {categoryId ? getNombreCategoria(categoryId) : greeting}
+            {categoryId ? nombreDe(categoryId) : greeting}
           </h1>
           {!cargando && !error && (
             <p className="item-list-container__cantidad" aria-live="polite">

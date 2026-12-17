@@ -96,6 +96,16 @@
   background-color: var(--lila-suave);
 }
 
+/* Acceso al panel: separado de las opciones de la cuenta */
+.user-widget__opcion--panel {
+  margin-bottom: 0.35rem;
+  background-color: var(--bruma);
+}
+
+.user-widget__opcion--panel::after {
+  content: ' →';
+}
+
 /* "Cerrar sesión" va separado de las otras opciones */
 .user-widget__opcion--salir {
   margin-top: 0.35rem;
