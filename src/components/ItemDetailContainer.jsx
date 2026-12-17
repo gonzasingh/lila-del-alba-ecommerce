@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getProductById } from '../services/products'
-import { getNombreCategoria } from '../constants/categories'
+import { useCategorias } from '../context/CategoriasContext'
 import ItemDetail from './ItemDetail'
 import Cargando from './Cargando'
 import './ItemDetailContainer.css'
@@ -9,6 +9,7 @@ import './ItemDetailContainer.css'
 // Se usa en la ruta "/item/:id": el id del producto viene de la URL
 function ItemDetailContainer() {
   const { id: productId } = useParams()
+  const { nombreDe } = useCategorias()
 
   const [product, setProduct] = useState(null)
   const [cargando, setCargando] = useState(true)
@@ -59,7 +60,7 @@ function ItemDetailContainer() {
         className="item-detail-container__volver"
         to={product ? `/category/${product.category}` : '/'}
       >
-        ← Volver {product ? `a ${getNombreCategoria(product.category)}` : 'al catálogo'}
+        ← Volver {product ? `a ${nombreDe(product.category)}` : 'al catálogo'}
       </Link>
 
       {cargando && <Cargando mensaje="Cargando producto..." />}

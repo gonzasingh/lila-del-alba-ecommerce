@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import ItemCount from './ItemCount'
 import OptionPicker from './OptionPicker'
 import { useCart } from '../context/CartContext'
-import { getNombreCategoria } from '../constants/categories'
+import { useCategorias } from '../context/CategoriasContext'
 import { formatearPrecio } from '../utils/formatearPrecio'
 import { UNIDADES_POR_PACK } from '../utils/precios'
 import './ItemDetail.css'
@@ -22,6 +22,7 @@ const armarGrupos = ({ aromas = [], options = [] }) => [
 // es el carrito, para agregar el producto con las opciones y la cantidad que elija el cliente.
 function ItemDetail({ product }) {
   const { addItem, getQuantity } = useCart()
+  const { nombreDe } = useCategorias()
 
   // Lo elegido en cada grupo: { fragancia: 'Guayaba', arcilla: 'Café' }
   const [elecciones, setElecciones] = useState({})
@@ -77,7 +78,7 @@ function ItemDetail({ product }) {
       <img className="item-detail__imagen" src={img} alt={name} />
 
       <div className="item-detail__info">
-        <p className="item-detail__categoria">{getNombreCategoria(category)}</p>
+        <p className="item-detail__categoria">{nombreDe(category)}</p>
         <h1 className="item-detail__nombre">{name}</h1>
 
         <div className="item-detail__precios">

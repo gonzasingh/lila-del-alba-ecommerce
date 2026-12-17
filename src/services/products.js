@@ -24,7 +24,7 @@ const TITULOS_OPCION = {
   Color: '¿Con o sin color?',
 }
 
-const resolverImagen = ({ img, image, category }) => {
+export const resolverImagen = ({ img, image, category }) => {
   const valor = img || image || ''
   // Foto guardada en la base, URL https o archivo de este proyecto
   if (/^(data:image\/|https:\/\/|\/productos\/)/.test(valor)) return valor
@@ -42,15 +42,14 @@ const adaptarOpcion = (opcion) => {
   }
 }
 
-// El id del producto es el id del documento
-const aProducto = (documento) => {
-  // Solo se toman los campos que la tienda usa (la base puede tener otros, como el costo)
-  const datos = documento.data()
+// Solo se toman los campos que la tienda usa (la base puede tener otros, como el costo).
+// El panel también la usa para mostrar los productos que lee en tiempo real.
+export const adaptarProducto = (id, datos) => {
   const { name, price, priceX10, category, stock, description, order } = datos
   const { presentation, container, features, aromas } = datos
 
   return {
-    id: documento.id,
+    id,
     name,
     price,
     priceX10,
@@ -67,6 +66,9 @@ const aProducto = (documento) => {
     options: (datos.options ?? []).map(adaptarOpcion).filter((o) => o.choices.length > 0),
   }
 }
+
+// El id del producto es el id del documento
+const aProducto = (documento) => adaptarProducto(documento.id, documento.data())
 
 // Todos los productos, o solo los de una categoría (el filtro lo hace Firestore con where)
 export const getProducts = async (categoryId) => {

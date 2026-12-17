@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import './UserWidget.css'
 
@@ -38,7 +38,8 @@ function UserWidget({ onAbrir }) {
 }
 
 function CuentaMenu({ user, onAbrir }) {
-  const { logout } = useAuth()
+  const { logout, isAdmin } = useAuth()
+  const enPanel = useLocation().pathname.startsWith('/admin')
   const [abierto, setAbierto] = useState(false)
   const [error, setError] = useState(false)
   const raizRef = useRef(null)
@@ -109,6 +110,17 @@ function CuentaMenu({ user, onAbrir }) {
             <span>Sesión iniciada como</span>
             <strong>{user.email}</strong>
           </p>
+
+          {/* Solo la cuenta de la administradora ve el acceso al panel */}
+          {isAdmin && (
+            <Link
+              className="user-widget__opcion user-widget__opcion--panel"
+              to={enPanel ? '/' : '/admin'}
+              onClick={cerrar}
+            >
+              {enPanel ? 'Ver la tienda' : 'Panel de administración'}
+            </Link>
+          )}
 
           <Link className="user-widget__opcion" to="/cuenta/envio" onClick={cerrar}>
             Datos de envío

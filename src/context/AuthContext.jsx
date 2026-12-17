@@ -6,6 +6,7 @@ import {
   observarSesion,
   registrarUsuario,
 } from '../services/auth'
+import { esAdmin } from '../constants/admin'
 
 // Contexto de autenticación: el usuario vive en el AuthProvider y cualquier componente
 // puede leerlo con useAuth(). (Igual que CartContext, se juntan a propósito el contexto,
@@ -28,6 +29,7 @@ export function useAuth() {
 // Valor del contexto:
 //   user      usuario de Firebase con la sesión iniciada (null si no hay ninguna)
 //   loading   true mientras Firebase valida la sesión guardada (al abrir o recargar la página)
+//   isAdmin   true si la sesión es la de la administradora (ver constants/admin.js)
 //   register  (email, password) crea la cuenta e inicia sesión
 //   login     (email, password) inicia sesión con una cuenta existente
 //   logout    cierra la sesión
@@ -53,6 +55,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
+        isAdmin: esAdmin(user),
         register: registrarUsuario,
         login: iniciarSesion,
         logout: cerrarSesion,

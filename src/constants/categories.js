@@ -1,5 +1,7 @@
-// Categorías de la tienda (según la lista de precios de la marca).
-// Cada producto guarda en `category` el id de una de estas categorías.
+// Categorías con las que arranca la tienda (según la lista de precios de la marca).
+// Desde el panel se pueden agregar, renombrar, ordenar y eliminar: quedan guardadas en
+// Firestore (config/categorias) y esta lista solo se usa mientras ese documento no exista.
+// Cada producto guarda en `category` el id de una categoría.
 export const CATEGORIAS = [
   { id: 'jabones', nombre: 'Jabones' },
   { id: 'cremas', nombre: 'Cremas' },
@@ -9,7 +11,3 @@ export const CATEGORIAS = [
   { id: 'ducha', nombre: 'Ducha' },
   { id: 'hogar', nombre: 'Hogar' },
 ]
-
-// Devuelve el nombre para mostrar de una categoría a partir de su id
-export const getNombreCategoria = (id) =>
-  CATEGORIAS.find((categoria) => categoria.id === id)?.nombre ?? id
